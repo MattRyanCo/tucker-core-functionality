@@ -3,7 +3,7 @@
  * Plugin Name: Tucker Core Functionality
  * Plugin URI: https://github.com/mattryanco/tucker-core-functionality
  * Description: This contains core functionality for tuckerclug.org. It should remain activated.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Author: Matt Ryan
  * Author URI: https://mattryan.co
  * GitHub Plugin URI: https://github.com/mattryanco/tucker-core-functionality

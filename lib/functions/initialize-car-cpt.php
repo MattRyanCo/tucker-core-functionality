@@ -142,45 +142,11 @@ function tuckerclub_convert_reusable_block_to_regular_block( $data, $postarr ) {
         if ( $reusable ) {
             $data['post_content'] = $reusable->post_content;
             $data['post_status']  = 'draft';
-            $data['post_name']    = 'Tucker 0000'; // Set a default slug for the new car post
-            $data['post_title']   = 'Tucker 0000'; // Set a default title for the new car post
+            $data['post_name']    = 'T0000'; // Set a default slug for the new car post
+            $data['post_title']   = 'T0000'; // Set a default title for the new car post
         }
     }
 
     return $data;
 }
 add_filter( 'wp_insert_post_data', 'tuckerclub_convert_reusable_block_to_regular_block', 10, 2 );
-
-/**
- * Add custom meta boxes for the Car post type
- *
- * @param array $meta_boxes The existing meta boxes.
- * @return array Modified meta boxes.
- */
-// add_filter( 'rwmb_meta_boxes', 'tuckerclub_custom_fields' );
-
-// function tuckerclub_custom_fields( $meta_boxes ) {
-//     $prefix = 'tucker_';
-
-//     $meta_boxes[] = [
-//         'post_types' => ['car'],
-//         'context'    => 'side',
-//         'revision'   => true,
-//         'title'      => __( 'Tucker Fields', 'tuckerclub' ),
-//         'id'         => 'tucker-fields',
-//         'fields'     => [
-//             [
-//                 'name'          => __( 'Car Number (metabox)', 'tuckerclub' ),
-//                 'id'            => $prefix . 'car-number',
-//                 'type'          => 'text',
-//                 'admin_columns' => [
-//                     'position' => 'after title',
-//                     'sort'     => true,
-//                 ],
-//                 'limit_type'    => 'character',
-//             ],
-//         ],
-//     ];
-
-//     return $meta_boxes;
-// }

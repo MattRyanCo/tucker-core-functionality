@@ -4,7 +4,7 @@
  *
  * @package   Core_Functionality
  * @since     1.0.0
- * @link      https://github.com/capwebsolutions/taps-core-functionality
+ * @link      https://github.com/capwebsolutions/tucker-core-functionality
  * @author    Matt Ryan <matt@capwebsolutions.com>
  * @copyright Copyright (c) 2026, Matt Ryan
  * @license   http://opensource.org/licenses/gpl-2.0.php GNU Public License

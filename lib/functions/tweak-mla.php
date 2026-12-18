@@ -73,156 +73,125 @@ function tuckerclub_mla_settings_fields( $meta_boxes ) {
 }
 
 /**
- * Update media library item to extract car number from file and add it as taxonomy. 
+ * Read one of the MLA Upload Tags settings.
+ *
+ * Read at upload time (not when this file loads) so the result does not
+ * depend on whether Meta Box / MB Settings Page have loaded yet.
+ *
+ * @param string $field_id Field ID from tuckerclub_mla_settings_fields().
+ * @return mixed
  */
-
-$switch_value = function_exists( 'rwmb_meta' )
-    ? rwmb_meta( 'tuckerclub_assign_category_from_filename', [ 'object_type' => 'setting' ], 'tuckerclub-mla-settings' )
-    : false;
-if ( $switch_value ) {
-    add_filter( 'mla_update_attachment_metadata_postfilter', 'tuckerclub_assign_category_from_filename', 10, 2 );
-} else {
-    remove_filter( 'mla_update_attachment_metadata_postfilter', 'tuckerclub_assign_category_from_filename', 10, 2 );
-}
-
-$switch_value = function_exists( 'rwmb_meta' )
-    ? rwmb_meta( 'tuckerclub_assign_primary_tag_from_filename', [ 'object_type' => 'setting' ], 'tuckerclub-mla-settings' )
-    : false;
-if ( $switch_value ) {
-    add_filter( 'mla_update_attachment_metadata_postfilter', 'tuckerclub_assign_primary_tag_from_filename', 10, 2 );
-} else {
-    remove_filter( 'mla_update_attachment_metadata_postfilter', 'tuckerclub_assign_primary_tag_from_filename', 10, 2 );
-}
-// add_filter( 'mla_update_attachment_metadata_postfilter', 'tuckerclub_assign_primary_tag_from_filename', 10, 2 );
-
-$switch_value = function_exists( 'rwmb_meta' )
-    ? rwmb_meta( 'tuckerclub_mla_car_number_tag', [ 'object_type' => 'setting' ], 'tuckerclub-mla-settings' )
-    : false;
-if ( $switch_value ) {
-    add_filter( 'mla_update_attachment_metadata_postfilter', 'tuckerclub_assign_car_number_category', 10, 2 );
-} else {
-    remove_filter( 'mla_update_attachment_metadata_postfilter', 'tuckerclub_assign_car_number_category', 10, 2 );
-}
-
-function tuckerclub_assign_category_from_filename( $metadata, $post_id ) {
-
-    $file = get_attached_file( $post_id );
-    $filename = basename( $file );
-
-    // Find first 4-digit sequence between 1000 and 1052 inclusive
-    if ( preg_match( '/(\d{4})/', $filename, $matches ) && 
-         intval( $matches[1] ) >= 1000 && 
-         intval( $matches[1] ) <= 1052 ) {
-        $code = $matches[1];
-
-        // Taxonomy slug for Att. Category
-        $taxonomy = 'attachment_category';
-
-        // Create term if it doesn't exist
-        $term = term_exists( $code, $taxonomy );
-        if ( ! $term ) {
-            $term = wp_insert_term( $code, $taxonomy );
-        }
-
-        // Assign term to attachment
-        if ( ! is_wp_error( $term ) ) {
-            wp_set_object_terms( $post_id, intval( $term['term_id'] ), $taxonomy, false );
-        }
+function tuckerclub_mla_setting( $field_id ) {
+    if ( function_exists( 'rwmb_meta' ) ) {
+        return rwmb_meta( $field_id, [ 'object_type' => 'setting' ], 'tuckerclub-mla-settings' );
     }
+    $options = get_option( 'tuckerclub-mla-settings', [] );
+    return is_array( $options ) && isset( $options[ $field_id ] ) ? $options[ $field_id ] : '';
+}
 
+/**
+ * Return the car number (1000-1052) found in an attachment's file name, or ''.
+ *
+ * @param int $post_id Attachment ID.
+ * @return string
+ */
+function tuckerclub_car_number_from_filename( $post_id ) {
+    $filename = basename( (string) get_attached_file( $post_id ) );
+    if ( preg_match( '/(\d{4})/', $filename, $matches ) &&
+         intval( $matches[1] ) >= 1000 &&
+         intval( $matches[1] ) <= 1052 ) {
+        return $matches[1];
+    }
+    return '';
+}
+
+/**
+ * Assign a term to an attachment, creating the term if needed.
+ *
+ * @param int    $post_id   Attachment ID.
+ * @param string $term_name Term name.
+ * @param string $taxonomy  Taxonomy slug.
+ * @param bool   $append    Keep existing terms in this taxonomy.
+ */
+function tuckerclub_set_attachment_term( $post_id, $term_name, $taxonomy, $append ) {
+    $term = term_exists( $term_name, $taxonomy );
+    if ( ! $term ) {
+        $term = wp_insert_term( $term_name, $taxonomy );
+    }
+    if ( ! is_wp_error( $term ) ) {
+        wp_set_object_terms( $post_id, intval( $term['term_id'] ), $taxonomy, $append );
+    }
+}
+
+// Each callback checks its own setting when it runs, so all three are always hooked.
+add_filter( 'mla_update_attachment_metadata_postfilter', 'tuckerclub_assign_category_from_filename', 10, 2 );
+add_filter( 'mla_update_attachment_metadata_postfilter', 'tuckerclub_assign_primary_tag_from_filename', 10, 2 );
+add_filter( 'mla_update_attachment_metadata_postfilter', 'tuckerclub_assign_car_number_category', 10, 2 );
+
+/**
+ * Set the Att. Category to the car number found in the file name (e.g. 1027).
+ *
+ * @param array $metadata Attachment metadata.
+ * @param int   $post_id  Attachment ID.
+ * @return array Unchanged metadata.
+ */
+function tuckerclub_assign_category_from_filename( $metadata, $post_id ) {
+    $code = tuckerclub_car_number_from_filename( $post_id );
+    if ( '' !== $code ) {
+        tuckerclub_set_attachment_term( $post_id, $code, 'attachment_category', false );
+    }
     return $metadata;
 }
 
+/**
+ * Add the "primary" and/or "archive" Att. Tag when those switches are on.
+ * Only applies to images whose file name contains a car number.
+ *
+ * @param array $metadata Attachment metadata.
+ * @param int   $post_id  Attachment ID.
+ * @return array Unchanged metadata.
+ */
 function tuckerclub_assign_primary_tag_from_filename( $metadata, $post_id ) {
-
-    if ( ! wp_attachment_is_image( $post_id ) ) {
+    if ( ! wp_attachment_is_image( $post_id ) || '' === tuckerclub_car_number_from_filename( $post_id ) ) {
         return $metadata;
     }
 
-    $file = get_attached_file( $post_id );
-    $filename = basename( $file );
-
-    // Find first 4-digit sequence between 1000 and 1052 inclusive
-    if ( ! preg_match( '/(\d{4})/', $filename, $matches ) ||
-         intval( $matches[1] ) < 1000 ||
-         intval( $matches[1] ) > 1052 ) {
-        return $metadata;
+    if ( tuckerclub_mla_setting( 'tuckerclub_mla_primary_tag' ) ) {
+        tuckerclub_set_attachment_term( $post_id, 'primary', 'attachment_tag', true );
     }
-
-    $prim_tag = 'primary';
-    $archive_tag = 'archive';
-    $taxonomy = 'attachment_tag';
-
-    $add_primary_tag = function_exists( 'rwmb_meta' )
-        ? rwmb_meta( 'tuckerclub_mla_primary_tag', [ 'object_type' => 'setting' ], 'tuckerclub-mla-settings' )
-        : false;
-    $add_archive_tag = function_exists( 'rwmb_meta' )
-        ? rwmb_meta( 'tuckerclub_mla_archive_tag', [ 'object_type' => 'setting' ], 'tuckerclub-mla-settings' )
-        : false;
-
-    $terms = [];
-    if ( $add_primary_tag ) {
-        $terms[] = $prim_tag;
-    }
-    if ( $add_archive_tag ) {
-        $terms[] = $archive_tag;
-    }
-
-    if ( empty( $terms ) ) {
-        return $metadata;
-    }
-
-    foreach ( $terms as $term_name ) {
-        $term = term_exists( $term_name, $taxonomy );
-        if ( ! $term ) {
-            $term = wp_insert_term( $term_name, $taxonomy );
-        }
-
-        if ( ! is_wp_error( $term ) ) {
-            wp_set_object_terms( $post_id, intval( $term['term_id'] ), $taxonomy, true );
-        }
+    if ( tuckerclub_mla_setting( 'tuckerclub_mla_archive_tag' ) ) {
+        tuckerclub_set_attachment_term( $post_id, 'archive', 'attachment_tag', true );
     }
 
     return $metadata;
 }
 
 /**
- * Undocumented function
+ * When the car number switch is on, set the Att. Category to the car number
+ * entered on the settings page, for uploads whose file name has no car number.
  *
- * @param [type] $metadata
- * @param [type] $post_id
- * @return void
+ * @param array $metadata Attachment metadata.
+ * @param int   $post_id  Attachment ID.
+ * @return array Unchanged metadata.
  */
 function tuckerclub_assign_car_number_category( $metadata, $post_id ) {
-   
-    // Before doing anything, check if the files name contains a car number. 
-    // If it does, return without doing anything.
-    // The Att. category has already been set on this image file. 
-    $file = get_attached_file( $post_id );
-    $filename = basename( $file );
-    if ( preg_match( '/(\d{4})/', $filename, $matches ) &&
-         intval( $matches[1] ) >= 1000 &&
-         intval( $matches[1] ) <= 1052 ) {
+    if ( ! tuckerclub_mla_setting( 'tuckerclub_mla_car_number_tag' ) ) {
         return $metadata;
     }
 
-    $add_car_number_category = function_exists( 'rwmb_meta' )
-        ? rwmb_meta( 'tuckerclub_mla_car_number_value', [ 'object_type' => 'setting' ], 'tuckerclub-mla-settings' )
-        : false;
-
-    // Taxonomy slug for Att. Category
-    $taxonomy = 'attachment_category';
-
-    // Create term if it doesn't exist
-    $term = term_exists( $add_car_number_category, $taxonomy );
-    if ( ! $term ) {
-        $term = wp_insert_term( $add_car_number_category, $taxonomy );
+    // File name already has a car number: the filename tagger handles it.
+    if ( '' !== tuckerclub_car_number_from_filename( $post_id ) ) {
+        return $metadata;
     }
 
-    // Assign term to attachment
-    if ( ! is_wp_error( $term ) ) {
-        wp_set_object_terms( $post_id, intval( $term['term_id'] ), $taxonomy, false );
+    $car_number = trim( (string) tuckerclub_mla_setting( 'tuckerclub_mla_car_number_value' ) );
+    if ( ! preg_match( '/^\d{4}$/', $car_number ) || '0000' === $car_number ) {
+        return $metadata;
     }
+
+    tuckerclub_set_attachment_term( $post_id, $car_number, 'attachment_category', false );
+
+    return $metadata;
 }
 
 
